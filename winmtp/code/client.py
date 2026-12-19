@@ -1,5 +1,6 @@
 """
-Высокоуровневый клиент для работы с MTP-устройством и пакетными WPD-сессиями.
+Высокоуровневый клиент для работы с MTP-устройством и пакетными WPD-
+сессиями.
 """
 
 import threading
@@ -21,10 +22,9 @@ if TYPE_CHECKING:
 
 class MTPSession:
     """
-    Контекстный менеджер для выполнения серии операций в ОДНОЙ открытой
-    WPD-сессии. Избавляет от накладных расходов на постоянное
-    открытие/закрытие устройства при массовом копировании, создании
-    папок или удалении.
+    Контекстный менеджер для выполнения серии операций в ОДНОЙ открытой WPD-сессии.
+    Избавляет от накладных расходов на постоянное открытие/закрытие устройства
+    при массовом копировании, создании папок или удалении.
 
     Пример::
 
@@ -100,7 +100,8 @@ class MTPSession:
         return [p for p in parts if p and p != "."]
 
     def listdir(
-        self, remote_path: Union[str, "MTPPath"] = ""
+        self,
+        remote_path: Union[str, "MTPPath"] = "",
     ) -> List[MTPItem]:
         """Возвращает содержимое папки на устройстве в текущей сессии."""
         from .._wpd.session import session_list_dir
@@ -150,14 +151,12 @@ class MTPSession:
         src = Path(local_path)
         if not src.is_file():
             raise FileNotFoundError(f"Local file not found: {src}")
-
         segments = self._split_segments(remote_path)
         if len(segments) < 2:
             raise ValueError(
                 "Target path must include storage and file name "
                 "(e.g. 'Internal shared storage/file.txt')"
             )
-
         folder_segments = segments[:-1]
         file_name = segments[-1]
         session_upload_file(
@@ -187,11 +186,9 @@ class MTPSession:
             raise FileExistsError(
                 f"Destination file already exists: {dst}"
             )
-
         segments = self._split_segments(remote_path)
         if not segments:
             raise MTPPathNotFoundError("Cannot download root DEVICE object")
-
         dst.parent.mkdir(parents=True, exist_ok=True)
         session_download_file(
             session_id=sid,
@@ -202,6 +199,85 @@ class MTPSession:
         )
         return dst
 
+    def download_folder(
+        self,
+        remote_path: Union[str, "MTPPath"],
+        local_path: Union[str, Path],
+        overwrite: bool = True,
+        on_progress: Optional[Callable[[int, int], None]] = None,
+        cancel_check: Optional[Callable[[], bool]] = None,
+    ) -> Path:
+        """
+        Рекурсивно скачивает папку с MTP-устройства на локальный диск.
+        Использует только существующие listdir/download, не меняет поведение
+        файловых операций.
+        """
+        self._require_open()
+        dst = Path(local_path)
+        dst.mkdir(parents=True, exist_ok=True)
+
+        def _download_dir(remote_dir, local_dir: Path) -> None:
+            for item in self.listdir(remote_dir):
+                remote_child = f"{remote_dir}/{item.name}".replace("//", "/")
+                local_child = local_dir / item.name
+                if item.is_dir:
+                    local_child.mkdir(parents=True, exist_ok=True)
+                    _download_dir(remote_child, local_child)
+                else:
+                    self.download(
+                        remote_child,
+                        local_child,
+                        overwrite=overwrite,
+                        on_progress=on_progress,
+                        cancel_check=cancel_check,
+                    )
+
+        _download_dir(remote_path, dst)
+        return dst
+
+    def upload_folder(
+        self,
+        local_path: Union[str, Path],
+        remote_path: Union[str, "MTPPath"],
+        overwrite: bool = True,
+        on_progress: Optional[Callable[[int, int], None]] = None,
+        cancel_check: Optional[Callable[[], bool]] = None,
+    ) -> "MTPPath":
+        """
+        Рекурсивно загружает локальную папку на MTP-устройство.
+        Создаёт удалённые папки через mkdir(..., parents=True) и загружает
+        файлы через upload. Ничего не удаляет на устройстве.
+        """
+        self._require_open()
+        src = Path(local_path)
+        if not src.is_dir():
+            raise NotADirectoryError(f"Local path is not a directory: {src}")
+
+        self.mkdir(remote_path, parents=True, exist_ok=True)
+
+        for entry in src.iterdir():
+            remote_child = f"{remote_path}/{entry.name}".replace("//", "/")
+            if entry.is_dir():
+                self.upload_folder(
+                    entry,
+                    remote_child,
+                    overwrite=overwrite,
+                    on_progress=on_progress,
+                    cancel_check=cancel_check,
+                )
+            else:
+                self.upload(
+                    entry,
+                    remote_child,
+                    overwrite=overwrite,
+                    on_progress=on_progress,
+                    cancel_check=cancel_check,
+                )
+
+        from .path import MTPPath
+
+        return MTPPath.from_uri(f"mtp://{self._device.name}/{remote_path}")
+
     def remove(
         self,
         remote_path: Union[str, "MTPPath"],
@@ -210,8 +286,7 @@ class MTPSession:
         cancel_check: Optional[Callable[[], bool]] = None,
     ) -> None:
         """
-        Удаляет файл или папку на устройстве
-        (снизу вверх в рамках этой же сессии).
+        Удаляет файл или папку на устройстве (снизу вверх в рамках этой же сессии).
         """
         from .._wpd.session import session_delete
 
@@ -219,7 +294,6 @@ class MTPSession:
         segments = self._split_segments(remote_path)
         if not segments:
             raise ValueError("Cannot delete root DEVICE object")
-
         session_delete(
             session_id=sid,
             segments=segments,
@@ -242,7 +316,6 @@ class MTPSession:
             raise ValueError("Cannot rename root DEVICE object")
         if not new_name or "/" in new_name or "\\" in new_name:
             raise ValueError(f"Invalid new name: {new_name!r}")
-
         session_rename(
             session_id=sid,
             segments=segments,
@@ -252,8 +325,8 @@ class MTPSession:
 
 class MTPDevice:
     """
-    Представляет подключенное MTP/WPD-устройство. Потокобезопасен:
-    все обращения к WPD проксируются в выделенный COM-поток.
+    Представляет подключенное MTP/WPD-устройство.
+    Потокобезопасен: все обращения к WPD проксируются в выделенный COM-поток.
     """
 
     # Внутренний кэш списка устройств (TTL = 1.5 сек), чтобы частые
@@ -372,8 +445,8 @@ class MTPDevice:
     def refresh_storage_info(self) -> Tuple[int, int]:
         """
         Заново запрашивает общий и свободный объём памяти всех хранилищ.
-        Обновляет поля self.total_bytes и self.free_bytes
-        и возвращает кортеж (total, free).
+        Обновляет поля self.total_bytes и self.free_bytes и возвращает
+        кортеж (total, free).
         """
         from .._wpd.session import get_device_storage_stats
 

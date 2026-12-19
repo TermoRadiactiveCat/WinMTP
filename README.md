@@ -1,99 +1,100 @@
+```markdown
 # winmtp
 
-**Синхронная, потокобезопасная Python-обёртка для работы с Windows Portable Devices (MTP/WPD)**  
-с поддержкой **Windows 7 – Windows 11**.
+**Synchronous, thread-safe Python wrapper for Windows Portable Devices (MTP/WPD)**  
+with support for **Windows 7 – Windows 11**.
 
-`winmtp` даёт две идиоматичные точки входа:
+`winmtp` provides two idiomatic entry points:
 
-- **`MTPPath`** — `pathlib`-совместимый интерфейс (`/`, `.exists()`, `.glob()`, `.read_bytes()` и т.д.) для простого и читаемого кода.
-- **`MTPSession`** — постоянная WPD-сессия для пакетных операций (массовое копирование, создание дерева папок, рекурсивное удаление) без риска «уронить» MTP-стек на Huawei/Xiaomi.
+- **`MTPPath`** — a `pathlib`-compatible interface (`/`, `.exists()`, `.glob()`, `.read_bytes()`, etc.) for simple, readable code.
+- **`MTPSession`** — a persistent WPD session for batch operations (bulk copying, building directory trees, recursive deletion) without the risk of crashing the MTP stack on Huawei/Xiaomi devices.
 
-Все вызовы COM сериализуются в выделенный фоновый MTA-поток с защитой от зависаний при обрыве USB.
+All COM calls are serialized into a dedicated background MTA thread with protection against USB disconnection hangs.
 
 ---
 
-## Содержание
+## Contents
 
-- [Возможности](#возможности)
-- [Требования](#требования)
-- [Установка](#установка)
-- [Быстрый старт](#быстрый-старт)
-- [Основное использование](#основное-использование)
-  - [Список устройств и подключение](#список-устройств-и-подключение)
-  - [Навигация по устройству (`MTPPath`)](#навигация-по-устройству-mtppath)
-  - [Чтение метаданных](#чтение-метаданных)
-  - [Скачивание и загрузка файлов](#скачивание-и-загрузка-файлов)
-  - [Прогресс и отмена](#прогресс-и-отмена)
-  - [Работа с папками](#работа-с-папками)
-  - [Поиск файлов (glob / rglob / walk)](#поиск-файлов-glob--rglob--walk)
-  - [Чтение и запись «в памяти»](#чтение-и-запись-в-памяти)
-- [Постоянные сессии (`MTPSession`)](#постоянные-сессии-mtpsession)
-- [Обработка ошибок](#обработка-ошибок)
-- [Многопоточность](#многопоточность)
-- [Восстановление после зависаний](#восстановление-после-зависаний)
-- [Справочник API (краткий)](#справочник-api-краткий)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Basic Usage](#basic-usage)
+  - [Listing Devices and Connecting](#listing-devices-and-connecting)
+  - [Navigating the Device (`MTPPath`)](#navigating-the-device-mtppath)
+  - [Reading Metadata](#reading-metadata)
+  - [Downloading and Uploading Files](#downloading-and-uploading-files)
+  - [Progress and Cancellation](#progress-and-cancellation)
+  - [Working with Folders](#working-with-folders)
+  - [Searching Files (glob / rglob / walk)](#searching-files-glob--rglob--walk)
+  - [In-Memory Read and Write](#in-memory-read-and-write)
+- [Persistent Sessions (`MTPSession`)](#persistent-sessions-mtpsession)
+- [Error Handling](#error-handling)
+- [Multithreading](#multithreading)
+- [Recovery from Hangs](#recovery-from-hangs)
+- [API Reference (Summary)](#api-reference-summary)
 - [FAQ / Troubleshooting](#faq--troubleshooting)
-- [Лицензия](#лицензия)
+- [License](#license)
 
 ---
 
-## Возможности
+## Features
 
 | | |
 |---|---|
-| 🗂 **`pathlib`-совместимый API** | `MTPPath` поддерживает `/`, `.parent`, `.name`, `.suffix`, `.exists()`, `.stat()`, `.iterdir()`, `.glob()`, `.rglob()`, `.walk()`, `.read_text()`, `.write_bytes()` — знакомый синтаксис. |
-| 🔒 **Потокобезопасность** | Безопасно вызывать из любого потока (`threading.Thread`, `QThread` в PySide/PyQt, `ThreadPoolExecutor`). COM-вызовы проксируются в единый MTA-поток. |
-| ⚡ **Постоянные сессии** | `device.session()` держит WPD-сессию открытой для пачки операций — быстрее и стабильнее на Huawei/Xiaomi. |
-| 📡 **Потоковая передача с прогрессом** | Chunked `IStream` с колбэками `on_progress(current, total)` и `cancel_check()`. |
-| 🛟 **Защита от зависаний** | Таймауты на все COM-вызовы, автопересоздание пула потоков, `winmtp.reset_com()` для `WM_DEVICECHANGE`. |
-| 🪶 **Минимум зависимостей** | Только `comtypes`. Python **3.8+**. |
+| 🗂 **`pathlib`-compatible API** | `MTPPath` supports `/`, `.parent`, `.name`, `.suffix`, `.exists()`, `.stat()`, `.iterdir()`, `.glob()`, `.rglob()`, `.walk()`, `.read_text()`, `.write_bytes()` — familiar syntax. |
+| 🔒 **Thread Safety** | Safe to call from any thread (`threading.Thread`, `QThread` in PySide/PyQt, `ThreadPoolExecutor`). COM calls are marshalled into a single MTA thread. |
+| ⚡ **Persistent Sessions** | `device.session()` keeps a WPD session open for a batch of operations — faster and more stable on Huawei/Xiaomi. |
+| 📡 **Streaming with Progress** | Chunked `IStream` with `on_progress(current, total)` and `cancel_check()` callbacks. |
+| 🛟 **Hang Protection** | Timeouts on every COM call, automatic thread pool recreation, `winmtp.reset_com()` for `WM_DEVICECHANGE`. |
+| 🪶 **Minimal Dependencies** | Only `comtypes`. Python **3.8+**. |
 
 ---
 
-## Требования
+## Requirements
 
-- **ОС:** Windows 7 / 8 / 8.1 / 10 / 11
+- **OS:** Windows 7 / 8 / 8.1 / 10 / 11
 - **Python:** 3.8+
-- **Зависимости:** `comtypes>=1.1.14`
+- **Dependencies:** `comtypes>=1.1.14`
 
-> ⚠️ На редакциях **Windows N** и **Windows Server** может отсутствовать `PortableDeviceApi.dll`.  
-> Установите *Media Feature Pack* от Microsoft, иначе `winmtp.is_available()` вернёт `False`.
+> ⚠️ On **Windows N** editions and **Windows Server**, `PortableDeviceApi.dll` may be missing.  
+> Install the *Media Feature Pack* from Microsoft, otherwise `winmtp.is_available()` will return `False`.
 
 ---
 
-## Установка
+## Installation
 
-Из GitHub (актуальная версия):
+From GitHub (latest version):
 
 ```bash
-pip install git+https://github.com/TermoRadiactiveCat/winmtp.git
+pip install git+https://github.com/TermoRadiactiveCat/python-winmtp.git
 ```
 
-Из локального клона:
+From a local clone:
 
 ```bash
-git clone https://github.com/TermoRadiactiveCat/winmtp.git
+git clone https://github.com/TermoRadiactiveCat/python-winmtp.git
 cd winmtp
 pip install .
 ```
 
 ---
 
-## Быстрый старт
+## Quick Start
 
-Скопировать все фотографии из `DCIM/Camera` на компьютер — три строки:
+Copy all photos from `DCIM/Camera` to your computer — in three lines:
 
 ```python
 import winmtp
 
-device = winmtp.connect(0)                        # первое MTP-устройство
+device = winmtp.connect(0)                        # first MTP device
 camera = device.storages()[0] / "DCIM" / "Camera" # MTPPath
 
 for photo in camera.glob("*.jpg"):
     photo.download_to("C:/backup/")
 ```
 
-Загрузить локальный файл на телефон:
+Upload a local file to the phone:
 
 ```python
 import winmtp
@@ -105,93 +106,93 @@ target.upload_from("C:/music/song.mp3")
 
 ---
 
-## Основное использование
+## Basic Usage
 
-### Список устройств и подключение
+### Listing Devices and Connecting
 
 ```python
 import winmtp
 
-# Проверка доступности WPD в системе
+# Check whether WPD is available on this system
 if not winmtp.is_available():
-    raise RuntimeError("WPD недоступен на этой системе")
+    raise RuntimeError("WPD is not available on this system")
 
-# Список подключённых устройств
+# List connected devices
 for dev in winmtp.list_devices():
     print(f"{dev.name}  "
           f"{dev.free_bytes / 1e9:.1f} / {dev.total_bytes / 1e9:.1f} GB")
 
-# Подключение по индексу
+# Connect by index
 device = winmtp.connect(0)
 
-# По имени (без учёта регистра, поддерживается частичное совпадение)
+# By name (case-insensitive, partial match supported)
 device = winmtp.connect("Pixel 7")
-device = winmtp.connect("pixel")           # тоже сработает
+device = winmtp.connect("pixel")           # also works
 
-# По полному device_id (например, из списка устройств)
+# By full device_id (e.g. from the device list)
 device = winmtp.connect(r"\\?\usb#vid_18d1&pid_4ee1#...#{6ac27878-...}")
 ```
 
-Методы `MTPDevice`:
+`MTPDevice` methods:
 
 ```python
 device.is_connected()          # True / False
-device.is_locked()             # True, если экран заблокирован / режим "Только зарядка"
+device.is_locked()             # True if the screen is locked / "Charging only" mode
 device.refresh_storage_info()  # → (total_bytes, free_bytes)
 device.storages()              # → [MTPPath("mtp://Pixel 7/Internal shared storage"), ...]
 ```
 
 ---
 
-### Навигация по устройству (`MTPPath`)
+### Navigating the Device (`MTPPath`)
 
-`MTPPath` ведёт себя как `pathlib.Path`, но привязан к MTP-устройству. Создаётся тремя способами:
+`MTPPath` behaves like `pathlib.Path`, but is bound to an MTP device. It can be created in three ways:
 
 ```python
 from winmtp import MTPPath
 
-# 1. Через устройство (рекомендуется)
+# 1. Via the device (recommended)
 device = winmtp.connect(0)
 root  = device.root                       # MTPPath("mtp://Pixel 7")
 dcim  = root / "Internal shared storage" / "DCIM"
 pics  = dcim / "Camera"
 
-# 2. Из URI-строки (лениво — WPD опрашивается только при обращении)
+# 2. From a URI string (lazy — WPD is queried only when accessed)
 pics = MTPPath("mtp://Pixel 7/Internal shared storage/DCIM/Camera")
 
-# 3. С явной проверкой существования и разрешением ObjectID
+# 3. With explicit existence check and ObjectID resolution
 pics = MTPPath.from_uri("mtp://Pixel 7/DCIM/Camera", resolve=True)
 ```
 
-Стандартные операции:
+Standard operations:
 
 ```python
 pics.name              # 'Camera'
 pics.stem              # 'Camera'
-pics.suffix            # '' (для файла 'photo.jpg' → '.jpg')
-pics.suffixes          # [] (для 'photo.tar.gz' → ['.tar', '.gz'])
+pics.suffix            # '' (for a file 'photo.jpg' → '.jpg')
+pics.suffixes          # [] (for 'photo.tar.gz' → ['.tar', '.gz'])
 pics.parent            # MTPPath("mtp://Pixel 7/Internal shared storage/DCIM")
-pics.parents           # список всех родителей до корня
+pics.parents           # list of all parents up to the root
 pics.with_name("Photos")
 pics.with_suffix(".png")
 
-# Проверки
+# Checks
 pics.exists()          # True
 pics.is_dir()          # True
 pics.is_file()         # False
 
-# Метаданные (аналог os.stat_result)
+# Metadata (like os.stat_result)
 st = pics.stat()
 print(st.st_size, st.st_mtime, st.st_ctime, st.st_mode)
 
-# Явное разрешение ObjectID и метаданных
+# Explicit resolution of ObjectID and metadata
 pics.resolve()
 
-# Получить экземпляр MTPDevice, которому принадлежит путь
+# Get the MTPDevice instance that owns this path
 pics.device
 ```
 
-Для совместимости с `pathlib` есть `winmtp.is_mtp_path(obj)`:
+For `pathlib` compatibility there is `winmtp.is_mtp_path(obj)`:
 
 ```python
 winmtp.is_mtp_path(pics)                          # True
@@ -201,7 +202,7 @@ winmtp.is_mtp_path("C:/Users/me/photo.jpg")       # False
 
 ---
 
-### Чтение метаданных
+### Reading Metadata
 
 ```python
 for entry in pics.iterdir():
@@ -209,50 +210,50 @@ for entry in pics.iterdir():
     print(f"{kind} {entry.name}")
 ```
 
-> `iterdir()` выполняет **один WPD-вызов** на папку. `entry.is_dir()` использует закэшированные метаданные, дополнительного обращения к устройству нет.
+> `iterdir()` performs **one WPD call** per folder. `entry.is_dir()` uses cached metadata — no additional device access.
 
 ---
 
-### Скачивание и загрузка файлов
+### Downloading and Uploading Files
 
-**Скачивание** одного файла:
+**Downloading** a single file:
 
 ```python
 photo = pics / "IMG_0001.jpg"
 
-# В существующую папку (имя сохраняется)
+# Into an existing folder (name is preserved)
 local = photo.download_to("C:/backup/")             # → Path("C:/backup/IMG_0001.jpg")
 
-# В конкретный файл
+# Into a specific file
 photo.download_to("C:/backup/renamed.jpg")
 
-# Не перезаписывать существующие
-photo.download_to("C:/backup/", overwrite=False)    # бросит FileExistsError
+# Do not overwrite existing files
+photo.download_to("C:/backup/", overwrite=False)    # raises FileExistsError
 ```
 
-**Загрузка** одного файла:
+**Uploading** a single file:
 
 ```python
 target_dir = device.storages()[0] / "Download"
 
-# С сохранением локального имени
+# Keeping the local file name
 new_path = target_dir.upload_from("C:/music/song.mp3")
 print(new_path)                                     # MTPPath("mtp://Pixel 7/.../song.mp3")
 
-# С переименованием
+# Renaming on upload
 target_dir.upload_from("C:/music/song.mp3", name="track01.mp3")
 
-# Без перезаписи
+# Without overwriting
 target_dir.upload_from("C:/music/song.mp3", overwrite=False)
 ```
 
-`download_to` / `upload_from` возвращают `Path` / `MTPPath` соответственно.
+`download_to` / `upload_from` return `Path` / `MTPPath` respectively.
 
 ---
 
-### Прогресс и отмена
+### Progress and Cancellation
 
-Обе операции передачи принимают колбэки:
+Both transfer operations accept callbacks:
 
 ```python
 def on_progress(current: int, total: int) -> None:
@@ -261,7 +262,7 @@ def on_progress(current: int, total: int) -> None:
 
 cancelled = False
 def should_cancel() -> bool:
-    return cancelled   # верните True — передача прервётся с MTPCancelledError
+    return cancelled   # return True to abort with MTPCancelledError
 
 pics.joinpath("IMG_0001.jpg").download_to(
     "C:/backup/",
@@ -270,46 +271,46 @@ pics.joinpath("IMG_0001.jpg").download_to(
 )
 ```
 
-Отмена возбуждает `MTPCancelledError`, а недокачанный локальный файл удаляется автоматически.
+Cancellation raises `MTPCancelledError`, and the partially downloaded local file is deleted automatically.
 
-> В `MTPPath` нет `joinpath`, используйте оператор `/`:
+> `MTPPath` has no `joinpath`; use the `/` operator instead:
 > ```python
 > (pics / "IMG_0001.jpg").download_to("C:/backup/")
 > ```
 
 ---
 
-### Работа с папками
+### Working with Folders
 
-**Создание:**
+**Creating:**
 
 ```python
 backup = device.storages()[0] / "Backup" / "2024" / "Photos"
 
-backup.mkdir(parents=True, exist_ok=True)   # создаст всю цепочку
-backup.mkdir()                              # только последнюю, если родитель существует
+backup.mkdir(parents=True, exist_ok=True)   # creates the whole chain
+backup.mkdir()                              # creates only the last component if the parent exists
 ```
 
-**Переименование:**
+**Renaming:**
 
 ```python
 new_path = backup.rename("Photos_2024")
-print(new_path)   # MTPPath с обновлённым именем
+print(new_path)   # MTPPath with the updated name
 ```
 
-**Удаление файла:**
+**Deleting a file:**
 
 ```python
 (backup / "old.txt").unlink()
-(backup / "old.txt").unlink(missing_ok=True)   # не бросать, если файла нет
+(backup / "old.txt").unlink(missing_ok=True)   # do not raise if the file does not exist
 ```
 
-**Удаление папки:**
+**Deleting a folder:**
 
 ```python
-backup.rmdir()                     # только если пустая → иначе OSError
+backup.rmdir()                     # only if empty → otherwise OSError
 
-backup.rmdir(recursive=True)       # рекурсивно, снизу вверх в одной WPD-сессии
+backup.rmdir(recursive=True)       # recursively, bottom-up, in a single WPD session
 backup.rmdir(
     recursive=True,
     on_progress=lambda name, done, total: print(f"{done}/{total} {name}"),
@@ -317,26 +318,26 @@ backup.rmdir(
 )
 ```
 
-> ⚠️ **Нельзя** создавать/удалять/переименовывать объекты **в корне `DEVICE`** (например, сами хранилища `Internal shared storage`). WPD это не поддерживает — библиотека бросит `ValueError`.
+> ⚠️ You **cannot** create/delete/rename objects in the **`DEVICE` root** (for example, the storages themselves such as `Internal shared storage`). WPD does not support this — the library will raise `ValueError`.
 
 ---
 
-### Поиск файлов (glob / rglob / walk)
+### Searching Files (glob / rglob / walk)
 
 ```python
-# В текущей папке
+# In the current folder
 for photo in pics.glob("*.jpg"):
     print(photo.name)
 
-# Рекурсивно (эквивалент pics.rglob("*.jpg"))
+# Recursively (equivalent to pics.rglob("*.jpg"))
 for photo in pics.glob("**/*.jpg"):
     print(photo)
 
-# Прямой rglob
+# Direct rglob
 for video in pics.rglob("*.mp4"):
     ...
 
-# Обход дерева как в Python 3.12 Path.walk()
+# Directory tree traversal, like Path.walk() in Python 3.12
 for root_dir, dirs, files in pics.walk():
     print(f"{root_dir}  ({len(dirs)} dirs, {len(files)} files)")
     for d in dirs:
@@ -345,35 +346,35 @@ for root_dir, dirs, files in pics.walk():
         print(f"  [F] {f.name}")
 ```
 
-`walk()` отдаёт `(dirpath, dirnames_paths, filenames_paths)`, где все элементы — `MTPPath`.
+`walk()` yields `(dirpath, dirnames_paths, filenames_paths)`, where all elements are `MTPPath`.
 
 ---
 
-### Чтение и запись «в памяти»
+### In-Memory Read and Write
 
-Удобно для маленьких текстовых файлов (конфиги, JSON, логи):
+Useful for small text files (configs, JSON, logs):
 
 ```python
 config = device.storages()[0] / "config.json"
 
-# Запись (перезаписывает файл, если он существует)
+# Write (overwrites the file if it exists)
 config.write_text('{"theme": "dark"}', encoding="utf-8")
 config.write_bytes(b"\x00\x01\x02")
 
-# Чтение
+# Read
 text  = config.read_text(encoding="utf-8")
 data  = config.read_bytes()
 ```
 
-> Под капотом используется временный файл + `upload_from`/`download_to`. Для больших объёмов (десятки/сотни МБ) предпочтительнее явные `download_to` / `upload_from` с прогрессом.
+> Under the hood this uses a temporary file + `upload_from`/`download_to`. For large volumes (tens/hundreds of MB), prefer explicit `download_to` / `upload_from` with progress callbacks.
 
 ---
 
-## Постоянные сессии (`MTPSession`)
+## Persistent Sessions (`MTPSession`)
 
-Каждый вызов `MTPPath.*` открывает и закрывает WPD-устройство заново. Для **массовых операций** это медленно и нестабильно (особенно на Huawei/Xiaomi — устройство может «упасть» после 50+ реконнектов подряд).
+Every `MTPPath.*` call opens and closes the WPD device from scratch. For **bulk operations** this is slow and unstable (especially on Huawei/Xiaomi — the device may crash after 50+ consecutive reconnects).
 
-`MTPSession` держит **одну** WPD-сессию на всю пачку операций:
+`MTPSession` keeps **one** WPD session open for the entire batch:
 
 ```python
 import winmtp
@@ -382,10 +383,10 @@ from pathlib import Path
 device = winmtp.connect(0)
 
 with device.session() as s:
-    # Создаём дерево папок за один проход
+    # Build a directory tree in a single pass
     s.mkdir("Internal shared storage/Backup/2024/Photos", parents=True, exist_ok=True)
 
-    # Заливаем все локальные файлы
+    # Upload all local files
     local_dir = Path("C:/photos")
     for f in local_dir.iterdir():
         if f.is_file():
@@ -396,31 +397,33 @@ with device.session() as s:
                 on_progress=lambda c, t: print(f"{f.name}: {c}/{t}"),
             )
 
-    # Скачиваем обратно конкретный файл
+    # Download a specific file back
     s.download(
         "Internal shared storage/Backup/2024/Photos/cat.jpg",
         "C:/restored/cat.jpg",
     )
 
-    # Переименовываем и удаляем
+    # Rename and delete
     s.rename("Internal shared storage/Backup/2024", "Backup_2024")
     s.remove("Internal shared storage/OldStuff", recursive=True)
 ```
 
-Методы `MTPSession`:
+`MTPSession` methods:
 
-| Метод | Что делает |
+| Method | Description |
 |---|---|
-| `listdir(path)` | содержимое папки → `List[MTPItem]` |
-| `mkdir(path, parents=False, exist_ok=False)` | создать папку (возвращает `object_id`) |
-| `upload(local, remote, overwrite=True, on_progress=None, cancel_check=None)` | залить файл |
-| `download(remote, local, overwrite=True, on_progress=None, cancel_check=None)` | скачать файл (возвращает `Path`) |
-| `remove(path, recursive=False, on_progress=None, cancel_check=None)` | удалить файл/папку |
-| `rename(path, new_name)` | переименовать |
+| `listdir(path)` | folder contents → `List[MTPItem]` |
+| `mkdir(path, parents=False, exist_ok=False)` | create a folder (returns `object_id`) |
+| `upload(local, remote, overwrite=True, on_progress=None, cancel_check=None)` | upload a file |
+| `download(remote, local, overwrite=True, on_progress=None, cancel_check=None)` | download a file (returns `Path`) |
+| `download_folder(remote, local, overwrite=True, on_progress=None, cancel_check=None)` | recursively download a folder (returns `Path`) |
+| `upload_folder(local, remote, overwrite=True, on_progress=None, cancel_check=None)` | recursively upload a folder (returns `MTPPath`) |
+| `remove(path, recursive=False, on_progress=None, cancel_check=None)` | delete a file/folder |
+| `rename(path, new_name)` | rename |
 
-Пути в `MTPSession` можно передавать как строкой (`"Internal shared storage/Backup/file.txt"`), так и объектом `MTPPath`.
+Paths in `MTPSession` can be passed either as a string (`"Internal shared storage/Backup/file.txt"`) or as an `MTPPath` object.
 
-**Совет:** открывайте `read_only=True`, если сессия нужна только для чтения — это снижает риск случайной записи.
+**Tip:** open with `read_only=True` if the session is only used for reading — this reduces the risk of accidental writes.
 
 ```python
 with device.session(read_only=True) as s:
@@ -428,11 +431,45 @@ with device.session(read_only=True) as s:
         print(item.name)
 ```
 
+### Recursive Folder Transfer
+
+`download_folder` and `upload_folder` recursively traverse an entire directory tree using only the existing `listdir`/`mkdir`/`download`/`upload` primitives. They do not delete anything on the device, and they propagate `on_progress` and `cancel_check` to every file transfer.
+
+**Download a folder from the device to your computer:**
+
+```python
+with device.session() as s:
+    s.download_folder(
+        "Internal shared storage/DCIM/Camera",
+        "C:/backup/Camera",
+        overwrite=True,
+        on_progress=lambda c, t: print(f"\r{c}/{t}", end=""),
+    )
+```
+
+**Upload a local folder to the device:**
+
+```python
+with device.session() as s:
+    s.upload_folder(
+        "C:/backup/Camera",
+        "Internal shared storage/DCIM/Camera_Restored",
+        overwrite=True,
+    )
+```
+
+Notes:
+
+- `download_folder` creates `local_path` if it does not exist, then mirrors the remote tree into it. Subdirectories are created via `Path.mkdir(parents=True, exist_ok=True)`; files are transferred through `session.download()`.
+- `upload_folder` calls `session.mkdir(remote_path, parents=True, exist_ok=True)` and then walks the local directory recursively, calling `session.upload()` for each file. Local directories are mirrored as remote directories.
+- Both methods raise `NotADirectoryError` (upload) or any `MTPError` raised by the underlying file operation. There is no rollback — partially transferred trees remain on disk/device.
+- Direct folder move **within a single MTP device** is not supported (the MTP protocol has no `MoveObject`, and `winmtp` does not emulate it). If you need that, emulate it via `download_folder` → `upload_folder` → `remove(recursive=True)` using a temporary local directory.
+
 ---
 
-## Обработка ошибок
+## Error Handling
 
-Все исключения наследуются от `MTPError` (который сам по себе — `OSError`), поэтому совместимы с кодом, ожидающим стандартные `FileNotFoundError`, `PermissionError`, `TimeoutError`.
+All exceptions inherit from `MTPError` (which is itself an `OSError`), so they are compatible with code expecting standard `FileNotFoundError`, `PermissionError`, `TimeoutError`.
 
 ```python
 import winmtp
@@ -453,38 +490,38 @@ try:
     dcim = device.storages()[0] / "DCIM"
     dcim.glob("*.jpg")
 except MTPDeviceLockedError:
-    print("Разблокируйте экран и выберите 'Передача файлов (MTP)'")
+    print("Unlock the screen and select 'File Transfer (MTP)'")
 except MTPDeviceNotFoundError:
-    print("Устройство не подключено")
+    print("Device is not connected")
 except MTPPathNotFoundError as e:
-    print(f"Путь не найден: {e}")
+    print(f"Path not found: {e}")
 except MTPTimeoutError:
-    print("Устройство не отвечает — попробуйте winmtp.reset_com()")
+    print("Device is not responding — try winmtp.reset_com()")
 except MTPCancelledError:
-    print("Операция отменена пользователем")
+    print("Operation cancelled by the user")
 except MTPError as e:
-    print(f"MTP-ошибка: {e}  (HRESULT: {e.hresult})")
+    print(f"MTP error: {e}  (HRESULT: {e.hresult})")
 ```
 
-Иерархия:
+Hierarchy:
 
 ```
 MTPError (OSError)
 ├── WPDNotAvailableError
 ├── MTPDeviceNotFoundError
-├── MTPPathNotFoundError     (также FileNotFoundError)
-├── MTPFileExistsError       (также FileExistsError)
-├── MTPDeviceLockedError     (также PermissionError)
-├── MTPPermissionError       (также PermissionError)
-├── MTPTimeoutError          (также TimeoutError)
+├── MTPPathNotFoundError     (also FileNotFoundError)
+├── MTPFileExistsError       (also FileExistsError)
+├── MTPDeviceLockedError     (also PermissionError)
+├── MTPPermissionError       (also PermissionError)
+├── MTPTimeoutError          (also TimeoutError)
 └── MTPCancelledError
 ```
 
 ---
 
-## Многопоточность
+## Multithreading
 
-Библиотека потокобезопасна: все COM-вызовы маршалятся в выделенный MTA-поток, а публичные методы блокируются мьютексом. Пример с `ThreadPoolExecutor`:
+The library is thread-safe: all COM calls are marshalled into a dedicated MTA thread, and public methods are guarded by a mutex. Example with `ThreadPoolExecutor`:
 
 ```python
 from concurrent.futures import ThreadPoolExecutor
@@ -500,7 +537,7 @@ with ThreadPoolExecutor(max_workers=4) as pool:
     pool.map(download_one, pics.glob("*.jpg"))
 ```
 
-Пример с Qt (`QThread`):
+Example with Qt (`QThread`):
 
 ```python
 from PySide6.QtCore import QThread, Signal
@@ -515,82 +552,84 @@ class Downloader(QThread):
             self.done.emit(photo.name)
 ```
 
-> Потокобезопасность не означает параллельную передачу по USB — это физически невозможно. Она означает корректную сериализацию вызовов: несколько потоков могут **вызывать** операции одновременно, но выполнятся они по очереди.
+> Thread safety does not mean parallel transfers over USB — that is physically impossible. It means proper serialization of calls: multiple threads may **invoke** operations concurrently, but they will execute one after another.
 
 ---
 
-## Восстановление после зависаний
+## Recovery from Hangs
 
-Если USB-кабель был отключён во время операции, MTP-стек может «зависнуть». Библиотека детектирует это через таймаут (обычно 20–60 с) и бросает `MTPTimeoutError`.
+If the USB cable is unplugged during an operation, the MTP stack may hang. The library detects this via timeout (typically 20–60 s) and raises `MTPTimeoutError`.
 
-Для немедленного восстановления (например, в обработчике `WM_DEVICECHANGE`):
+For immediate recovery (e.g. in a `WM_DEVICECHANGE` handler):
 
 ```python
 import winmtp
 
-# При отключении USB-устройства
+# When a USB device is disconnected
 def on_device_change():
     winmtp.reset_com()
 ```
 
-Или через `MTPDevice`:
+Or through `MTPDevice`:
 
 ```python
 device = winmtp.connect(0)
 device.reset_com()
 ```
 
-После `reset_com()` новый вызов автоматически пересоздаст COM-поток. **Поведение по умолчанию:** после зависания библиотека 2 минуты отвергает новые вызовы с `MTPTimeoutError`, чтобы не «застрять» в очереди. `reset_com()` сбрасывает этот кулдаун.
+After `reset_com()`, the next call will automatically recreate the COM thread. **Default behavior:** after a hang, the library rejects new calls for 2 minutes with `MTPTimeoutError` to avoid getting stuck in a queue. `reset_com()` clears this cooldown.
 
 ---
 
-## Справочник API (краткий)
+## API Reference (Summary)
 
-### Функции верхнего уровня (`winmtp.*`)
+### Top-Level Functions (`winmtp.*`)
 
-| Функция | Описание |
+| Function | Description |
 |---|---|
-| `is_available() -> bool` | Есть ли WPD в системе (инициализирует COM-поток) |
-| `list_devices() -> List[MTPDevice]` | Все подключённые устройства |
-| `connect(target=0) -> MTPDevice` | `int` (индекс), `str` (имя или `device_id`) |
-| `reset_com() -> None` | Пересоздать COM-поток |
-| `is_mtp_path(obj) -> bool` | Проверить, что объект/строка — MTP-путь |
+| `is_available() -> bool` | Whether WPD is available on this system (initializes the COM thread) |
+| `list_devices() -> List[MTPDevice]` | All connected devices |
+| `connect(target=0) -> MTPDevice` | `int` (index), `str` (name or `device_id`) |
+| `reset_com() -> None` | Recreate the COM thread |
+| `is_mtp_path(obj) -> bool` | Check whether an object/string is an MTP path |
 
 ### `MTPDevice`
 
-| Член | Описание |
+| Member | Description |
 |---|---|
-| `device_id`, `name` | Идентификатор и дружественное имя |
-| `total_bytes`, `free_bytes` | Суммарный и свободный объём (обновляется через `refresh_storage_info()`) |
+| `device_id`, `name` | Identifier and friendly name |
+| `total_bytes`, `free_bytes` | Total and free capacity (refreshed via `refresh_storage_info()`) |
 | `root` | `MTPPath("mtp://<name>")` |
-| `storages()` | Список хранилищ (`MTPPath`) |
-| `is_connected()` | Подключено ли устройство |
-| `is_locked()` | Заблокирован ли экран / режим «Только зарядка» |
-| `refresh_storage_info() -> (total, free)` | Перезапросить объёмы |
-| `session(read_only=False)` | Открыть `MTPSession` |
-| `MTPDevice.list_all(use_cache=False)` | Все устройства (кэш TTL = 1.5 с) |
-| `reset_com()` | Статический метод, см. выше |
+| `storages()` | List of storages (`MTPPath`) |
+| `is_connected()` | Whether the device is connected |
+| `is_locked()` | Whether the screen is locked / "Charging only" mode |
+| `refresh_storage_info() -> (total, free)` | Re-query capacities |
+| `session(read_only=False)` | Open an `MTPSession` |
+| `MTPDevice.list_all(use_cache=False)` | All devices (cache TTL = 1.5 s) |
+| `reset_com()` | Static method, see above |
 
 ### `MTPPath`
 
-| Категория | Методы |
+| Category | Methods |
 |---|---|
-| **Навигация** | `name`, `stem`, `suffix`, `suffixes`, `parent`, `parents`, `with_name()`, `with_suffix()`, `/` |
-| **Проверки** | `exists()`, `is_dir()`, `is_file()`, `is_symlink()` (всегда `False`), `stat()`, `resolve()` |
-| **Обход** | `iterdir()`, `glob(pattern)`, `rglob(pattern)`, `walk()` |
-| **Модификация** | `mkdir()`, `rename()`, `unlink()`, `rmdir()` |
-| **Передача** | `download_to()`, `upload_from()` |
-| **Данные** | `read_bytes()`, `read_text()`, `write_bytes()`, `write_text()` |
-| **Прочее** | `to_uri()`, `from_uri()`, `.device` |
+| **Navigation** | `name`, `stem`, `suffix`, `suffixes`, `parent`, `parents`, `with_name()`, `with_suffix()`, `/` |
+| **Checks** | `exists()`, `is_dir()`, `is_file()`, `is_symlink()` (always `False`), `stat()`, `resolve()` |
+| **Traversal** | `iterdir()`, `glob(pattern)`, `rglob(pattern)`, `walk()` |
+| **Modification** | `mkdir()`, `rename()`, `unlink()`, `rmdir()` |
+| **Transfer** | `download_to()`, `upload_from()` |
+| **Data** | `read_bytes()`, `read_text()`, `write_bytes()`, `write_text()` |
+| **Other** | `to_uri()`, `from_uri()`, `.device` |
 
 ### `MTPSession`
 
-| Метод | Что возвращает |
+| Method | Returns |
 |---|---|
 | `listdir(path)` | `List[MTPItem]` |
 | `mkdir(path, parents, exist_ok)` | `str` (object_id) |
 | `upload(local, remote, ...)` | `None` |
 | `download(remote, local, ...)` | `Path` |
+| `download_folder(remote, local, ...)` | `Path` |
+| `upload_folder(local, remote, ...)` | `MTPPath` |
 | `remove(path, recursive, ...)` | `None` |
 | `rename(path, new_name)` | `None` |
 
@@ -598,48 +637,49 @@ device.reset_com()
 
 ## FAQ / Troubleshooting
 
-### `WPDNotAvailableError` при запуске
+### `WPDNotAvailableError` on startup
 
-На Windows N/Server нет `PortableDeviceApi.dll`. Установите **Media Feature Pack**.
+Windows N/Server does not include `PortableDeviceApi.dll`. Install the **Media Feature Pack**.
 
 ### `MTPDeviceNotFoundError`
 
-- Устройство не подключено или режим «Только зарядка». На Android опустите шторку → «USB» → «Передача файлов (MTP)».
-- Устройство заблокировано (экран). Разблокируйте и повторите.
+- The device is not connected, or it is in "Charging only" mode. On Android, pull down the notification shade → "USB" → "File Transfer (MTP)".
+- The device is locked. Unlock it and try again.
 
-### `MTPDeviceLockedError` при `device.storages()`
+### `MTPDeviceLockedError` on `device.storages()`
 
-То же самое: разблокируйте экран, выберите «Передача файлов (MTP)».
+Same as above: unlock the screen and select "File Transfer (MTP)".
 
-### Устройство «падает» при большом количестве файлов
+### The device crashes when processing many files
 
-Используйте `device.session()` — это сильно снижает нагрузку на MTP-стек (особенно на Huawei и Xiaomi).
+Use `device.session()` — it significantly reduces load on the MTP stack (especially on Huawei and Xiaomi).
 
-### `MTPTimeoutError` при копировании
+### `MTPTimeoutError` during copying
 
-Большие файлы передаются потоково без таймаута. Если ошибка возникла — вероятно, устройство зависло. Попробуйте:
+Large files are streamed without a timeout. If the error occurred, the device has probably hung. Try:
 
 ```python
 winmtp.reset_com()
-device = winmtp.connect(0)  # переподключитесь
+device = winmtp.connect(0)  # reconnect
 ```
 
-### Слишком медленная передача большого количества мелких файлов
+### Transfer of many small files is too slow
 
-Это ограничение MTP-протокола. Ускорить можно через `device.session()`, но принципиально быстрее не станет — каждый файл — отдельная транзакция USB.
+This is a limitation of the MTP protocol. You can speed it up with `device.session()`, but it will not get dramatically faster — every file is a separate USB transaction.
 
-### `MTPFileExistsError` при upload
+### `MTPFileExistsError` on upload
 
-Либо передайте `overwrite=True` (по умолчанию), либо проверяйте существование через `(target_dir / name).exists()`.
+Either pass `overwrite=True` (the default), or check for existence via `(target_dir / name).exists()`.
 
 ---
 
-## Лицензия
+## License
 
-**MIT**. См. `LICENSE` в репозитории.
+**MIT**. See `LICENSE` in the repository.
 
 ---
 
 <p align="center">
-  <sub>Сделано <a href="https://github.com/TermoRadiactiveCat">TermoRadiactiveCat</a> · Windows 7–11 · Python 3.8+</sub>
+  <sub>Made by <a href="https://github.com/TermoRadiactiveCat">TermoRadiactiveCat</a> · Windows 7–11 · Python 3.8+</sub>
 </p>
+```

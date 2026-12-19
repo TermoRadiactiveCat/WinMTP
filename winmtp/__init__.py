@@ -35,7 +35,7 @@ def to_app_path(path) -> Union[Union[Path, MTPPath], str]:
         return MTPPath.from_uri(s, resolve=True)
     return Path(s)
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 __author__ = "TermoRadiactiveCat"
 
 __all__ = [
